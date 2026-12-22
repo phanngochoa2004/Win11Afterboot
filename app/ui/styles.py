@@ -44,23 +44,66 @@ PROGRESS_BG      = ("#E2E8F0", "#0F172A")
 PROGRESS_FILL    = ACCENT
 SCROLLBAR        = ("#CBD5E1", "#334155")
 
-# ─── Fonts ─────────────────────────────────────────────────────────────────
+# ─── Fonts (Apple San Francisco family + fallback an toàn cho Windows) ──────
+UI_FONT_DISPLAY = "SF Pro Display"
+UI_FONT_TEXT    = "SF Pro Text"
+UI_FONT_MONO    = "SF Mono"
+UI_FONT_EMOJI   = "Segoe UI Emoji"
+
 FONTS = {
-    "title":        ("Segoe UI", 20, "bold"),
-    "subtitle":     ("Segoe UI", 12),
-    "heading":      ("Segoe UI", 15, "bold"),
-    "subheading":   ("Segoe UI", 13, "bold"),
-    "body":         ("Segoe UI", 12),
-    "body_bold":    ("Segoe UI", 12, "bold"),
-    "small":        ("Segoe UI", 11),
-    "badge":        ("Segoe UI", 10, "bold"),
-    "icon":         ("Segoe UI Emoji", 20),
-    "icon_small":   ("Segoe UI Emoji", 15),
-    "monospace":    ("Consolas", 12),
-    "mono_bold":    ("Consolas", 13, "bold"),
-    "button":       ("Segoe UI", 12, "bold"),
-    "button_small": ("Segoe UI", 11, "bold"),
+    "title":        (UI_FONT_DISPLAY, 20, "bold"),
+    "subtitle":     (UI_FONT_TEXT, 12),
+    "heading":      (UI_FONT_DISPLAY, 15, "bold"),
+    "subheading":   (UI_FONT_DISPLAY, 13, "bold"),
+    "body":         (UI_FONT_TEXT, 12),
+    "body_bold":    (UI_FONT_TEXT, 12, "bold"),
+    "small":        (UI_FONT_TEXT, 11),
+    "badge":        (UI_FONT_TEXT, 10, "bold"),
+    "icon":         (UI_FONT_EMOJI, 20),
+    "icon_small":   (UI_FONT_EMOJI, 15),
+    "monospace":    (UI_FONT_MONO, 12),
+    "mono_bold":    (UI_FONT_MONO, 13, "bold"),
+    "button":       (UI_FONT_TEXT, 12, "bold"),
+    "button_small": (UI_FONT_TEXT, 11, "bold"),
 }
+
+
+def resolve_fonts():
+    """
+    Kiểm tra font San Francisco đã cài trên máy chưa (sau khi Tk root khởi tạo).
+    Nếu chưa cài, tự động fallback về Segoe UI / Consolas để không bị vỡ chữ trên Windows.
+    """
+    try:
+        import tkinter.font as tkfont
+        installed = set(tkfont.families())
+    except Exception:
+        return
+
+    def pick(candidates, default):
+        for name in candidates:
+            if name in installed:
+                return name
+        return default
+
+    display = pick(["SF Pro Display", "SF Pro", "Segoe UI Variable Display", "Segoe UI"], "Segoe UI")
+    text    = pick(["SF Pro Text", "SF Pro", "Segoe UI Variable Text", "Segoe UI"], "Segoe UI")
+    mono    = pick(["SF Mono", "Cascadia Mono", "Consolas"], "Consolas")
+    emoji   = pick(["Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji"], "Segoe UI Emoji")
+
+    FONTS["title"]        = (display, 20, "bold")
+    FONTS["subtitle"]     = (text, 12)
+    FONTS["heading"]      = (display, 15, "bold")
+    FONTS["subheading"]   = (display, 13, "bold")
+    FONTS["body"]         = (text, 12)
+    FONTS["body_bold"]    = (text, 12, "bold")
+    FONTS["small"]        = (text, 11)
+    FONTS["badge"]        = (text, 10, "bold")
+    FONTS["icon"]         = (emoji, 20)
+    FONTS["icon_small"]   = (emoji, 15)
+    FONTS["monospace"]    = (mono, 12)
+    FONTS["mono_bold"]    = (mono, 13, "bold")
+    FONTS["button"]       = (text, 12, "bold")
+    FONTS["button_small"] = (text, 11, "bold")
 
 # ─── Sizes ─────────────────────────────────────────────────────────────────
 SIZES = {

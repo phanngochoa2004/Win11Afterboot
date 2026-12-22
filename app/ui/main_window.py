@@ -18,7 +18,7 @@ from .styles import (
     BORDER, DIVIDER, SUCCESS, ERROR, WARNING,
     BTN_PRIMARY, BTN_PRIMARY_HOVER,
     BTN_SECONDARY, BTN_SECONDARY_HOVER,
-    SCROLLBAR, FONTS, SIZES, PADDING,
+    SCROLLBAR, FONTS, SIZES, PADDING, resolve_fonts,
 )
 from .app_card import AppCard, ProgressRow
 from .settings_panel import SettingsPanel
@@ -38,6 +38,7 @@ class MainWindow(ctk.CTk):
 
     def __init__(self):
         super().__init__()
+        resolve_fonts()
 
         # Light mode mặc định
         ctk.set_appearance_mode("light")
@@ -109,7 +110,7 @@ class MainWindow(ctk.CTk):
         logo.pack(side="left", padx=(0, 10))
         logo.pack_propagate(False)
         ctk.CTkLabel(
-            logo, text="🚀", font=("Segoe UI Emoji", 18), text_color="#FFFFFF",
+            logo, text="🚀", font=FONTS["icon"], text_color="#FFFFFF",
         ).place(relx=0.5, rely=0.5, anchor="center")
 
         title_wrap = ctk.CTkFrame(brand, fg_color="transparent")
