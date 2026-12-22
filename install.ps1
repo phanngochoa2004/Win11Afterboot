@@ -4,12 +4,12 @@
 .DESCRIPTION
     Downloads, creates shortcut, and launches Win11 After Boot.
 .EXAMPLE
-    & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ngochoaphan2004/Win11Afterboot/main/install.ps1")))
+    & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/phanngochoa2004/Win11Afterboot/main/install.ps1")))
 #>
 
 [CmdletBinding()]
 param(
-    [string]$Repo = "ngochoaphan2004/Win11Afterboot"
+    [string]$Repo = "phanngochoa2004/Win11Afterboot"
 )
 
 $ErrorActionPreference = "Stop"

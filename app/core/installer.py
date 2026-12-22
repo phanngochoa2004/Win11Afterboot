@@ -52,19 +52,19 @@ class InstallerRunner:
         self.on_complete = on_complete
         self.on_error = on_error
 
-    def run(self, app_id: str, file_path: Path, install_args: list[str]):
+    def run(self, app_id: str, file_path: Path, install_args: list[str], requires_admin: bool = True):
         """Chạy installer trong thread riêng"""
         thread = threading.Thread(
             target=self._run_installer,
-            args=(app_id, file_path, install_args),
+            args=(app_id, file_path, install_args, requires_admin),
             daemon=True,
         )
         thread.start()
         return thread
 
-    def run_sync(self, app_id: str, file_path: Path, install_args: list[str]) -> bool:
+    def run_sync(self, app_id: str, file_path: Path, install_args: list[str], requires_admin: bool = True) -> bool:
         """Chạy installer đồng bộ, trả về True nếu thành công"""
-        return self._run_installer(app_id, file_path, install_args)
+        return self._run_installer(app_id, file_path, install_args, requires_admin)
 
     def _run_elevated(self, executable: str, args: list[str]) -> int:
         """Chạy lệnh với quyền Administrator thông qua Windows UAC (ShellExecuteExW)"""
@@ -96,7 +96,13 @@ class InstallerRunner:
         ctypes.windll.kernel32.CloseHandle(sei.hProcess)
         return exit_code.value
 
-    def _run_installer(self, app_id: str, file_path: Path, install_args: list[str]) -> bool:
+    def _run_installer(
+        self,
+        app_id: str,
+        file_path: Path,
+        install_args: list[str],
+        requires_admin: bool = True,
+    ) -> bool:
         try:
             if self.on_start:
                 self.on_start(app_id)
@@ -113,8 +119,8 @@ class InstallerRunner:
                 target_exe = str(file_path)
                 full_args = install_args
 
-            # Nếu app đã chạy với quyền Admin -> subprocess kế thừa quyền Admin trực tiếp
-            if is_admin():
+            # Cài trực tiếp nếu không cần quyền Admin hoặc app đã chạy với quyền Admin
+            if (not requires_admin) or is_admin():
                 cmd = [target_exe] + full_args
                 result = subprocess.run(
                     cmd,

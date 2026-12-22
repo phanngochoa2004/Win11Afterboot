@@ -1,45 +1,52 @@
 """
-Main Window — Light mode default, tuple-based colors, WSL pre-install for Docker
+Main Window — Giao diện hiện đại Windows 11 Fluent, phân tab gọn gàng,
+hỗ trợ lọc danh mục, tải song song, cài đặt im lặng & quản lý quyền Admin.
 """
 
 import os
 import subprocess
 import threading
-import tkinter as tk
 from tkinter import messagebox
 from typing import Dict
 import customtkinter as ctk
 
 from .styles import (
-    BG_PRIMARY, BG_SECONDARY, BG_CARD,
-    ACCENT, ACCENT_HOVER,
+    BG_PRIMARY, BG_SECONDARY, BG_CARD, BG_INPUT,
+    BG_PILL, BG_PILL_HOVER,
+    ACCENT, ACCENT_HOVER, ACCENT_SOFT,
     TEXT_PRIMARY, TEXT_SECONDARY, TEXT_MUTED,
-    BORDER, SUCCESS, ERROR, WARNING,
+    BORDER, DIVIDER, SUCCESS, ERROR, WARNING,
     BTN_PRIMARY, BTN_PRIMARY_HOVER,
     BTN_SECONDARY, BTN_SECONDARY_HOVER,
-    PROGRESS_BG, PROGRESS_FILL, SCROLLBAR,
-    DIVIDER, FONTS, SIZES, PADDING,
+    SCROLLBAR, FONTS, SIZES, PADDING,
 )
 from .app_card import AppCard, ProgressRow
 from .settings_panel import SettingsPanel
-from ..core.app_registry import APPS
+from ..core.app_registry import APPS, CATEGORIES
 from ..core.downloader import DownloadTask, DownloadManager
-from ..core.installer import InstallerRunner
+from ..core.installer import InstallerRunner, is_admin
 from .. import __version__
 
 
+TAB_APPS     = "📦 Ứng dụng"
+TAB_PROGRESS = "📊 Tiến trình"
+TAB_SETTINGS = "⚙️ Hệ thống"
+
+
 class MainWindow(ctk.CTk):
-    """Cửa sổ chính"""
+    """Cửa sổ chính Win11 After Boot"""
 
     def __init__(self):
         super().__init__()
 
-        # ── Light mode là default ──────────────────────────────────────────
+        # Light mode mặc định
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
 
         self._dark_mode = False
+        self._active_category = "ALL"
         self._cards: Dict[str, AppCard] = {}
+        self._filter_buttons: Dict[str, ctk.CTkButton] = {}
         self._progress_rows: Dict[str, ProgressRow] = {}
         self._download_manager = DownloadManager(max_concurrent=2)
         self._installer = InstallerRunner(
@@ -48,20 +55,22 @@ class MainWindow(ctk.CTk):
             on_error=self._on_install_error,
         )
         self._is_running = False
+        self._cancel_event = threading.Event()
 
         self._setup_window()
         self._build_ui()
+        self._refresh_selection_summary()
 
     # =========================================================================
     # Window setup
     # =========================================================================
 
     def _setup_window(self):
-        self.title(f"🚀 Win11 After Boot v{__version__}")
+        self.title(f"Win11 After Boot v{__version__}")
         w, h = SIZES["window_width"], SIZES["window_height"]
         sw, sh = self.winfo_screenwidth(), self.winfo_screenheight()
-        self.geometry(f"{w}x{h}+{(sw-w)//2}+{(sh-h)//2}")
-        self.minsize(860, 560)
+        self.geometry(f"{w}x{h}+{(sw - w) // 2}+{(sh - h) // 2}")
+        self.minsize(920, 620)
         self.configure(fg_color=BG_PRIMARY)
 
     # =========================================================================
@@ -70,10 +79,11 @@ class MainWindow(ctk.CTk):
 
     def _build_ui(self):
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(1, weight=1)   # row 1 = scroll area
-        self._build_header()      # row 0
-        self._build_scroll_body() # row 1
-        self._build_footer()      # row 2
+        self.grid_rowconfigure(2, weight=1)  # Main tab content area
+
+        self._build_header()  # row 0 + row 1 divider
+        self._build_content() # row 2
+        self._build_footer()  # row 3 divider + row 4 action bar
 
     # ─── Header ──────────────────────────────────────────────────────────────
 
@@ -88,234 +98,433 @@ class MainWindow(ctk.CTk):
         header.grid_propagate(False)
         header.grid_columnconfigure(1, weight=1)
 
-        # Title
-        tf = ctk.CTkFrame(header, fg_color="transparent")
-        tf.grid(row=0, column=0, padx=PADDING["xl"],
-                pady=PADDING["md"], sticky="w")
+        # Left: Brand + Version pill
+        brand = ctk.CTkFrame(header, fg_color="transparent")
+        brand.grid(row=0, column=0, padx=(PADDING["xl"], PADDING["md"]), pady=12, sticky="w")
+
+        logo = ctk.CTkFrame(
+            brand, width=38, height=38, corner_radius=10,
+            fg_color=ACCENT,
+        )
+        logo.pack(side="left", padx=(0, 10))
+        logo.pack_propagate(False)
+        ctk.CTkLabel(
+            logo, text="🚀", font=("Segoe UI Emoji", 18), text_color="#FFFFFF",
+        ).place(relx=0.5, rely=0.5, anchor="center")
+
+        title_wrap = ctk.CTkFrame(brand, fg_color="transparent")
+        title_wrap.pack(side="left")
+
+        title_row = ctk.CTkFrame(title_wrap, fg_color="transparent")
+        title_row.pack(anchor="w")
 
         ctk.CTkLabel(
-            tf,
-            text="🚀 Win11 After Boot",
+            title_row,
+            text="Win11 After Boot",
             font=FONTS["title"],
             text_color=TEXT_PRIMARY,
         ).pack(side="left")
 
         ctk.CTkLabel(
-            tf,
-            text=f"  —  Cài đặt tiện ích nhanh sau cài Windows (v{__version__})",
-            font=FONTS["subtitle"],
-            text_color=TEXT_MUTED,
-        ).pack(side="left")
+            title_row,
+            text=f"v{__version__}",
+            font=FONTS["badge"],
+            text_color=ACCENT,
+            fg_color=ACCENT_SOFT,
+            corner_radius=6,
+            padx=7,
+            pady=2,
+        ).pack(side="left", padx=(8, 0))
 
-        # Theme switch (Light = OFF, Dark = ON)
+        # Center: Segmented Tab Switcher
+        self.tab_switcher = ctk.CTkSegmentedButton(
+            header,
+            values=[TAB_APPS, TAB_PROGRESS, TAB_SETTINGS],
+            command=self._on_tab_change,
+            font=FONTS["button_small"],
+            height=34,
+            corner_radius=9,
+            fg_color=BG_INPUT,
+            selected_color=ACCENT_SOFT,
+            selected_hover_color=ACCENT_SOFT,
+            unselected_color=BG_INPUT,
+            unselected_hover_color=BG_PILL,
+            text_color=TEXT_PRIMARY,
+        )
+        self.tab_switcher.set(TAB_APPS)
+        self.tab_switcher.grid(row=0, column=1, pady=12)
+
+        # Right: Admin badge + Theme switch
         ctrl = ctk.CTkFrame(header, fg_color="transparent")
-        ctrl.grid(row=0, column=2, padx=PADDING["xl"],
-                  pady=PADDING["md"], sticky="e")
+        ctrl.grid(row=0, column=2, padx=(PADDING["md"], PADDING["xl"]), pady=12, sticky="e")
+
+        admin_ok = is_admin()
+        ctk.CTkLabel(
+            ctrl,
+            text="🛡️ Admin" if admin_ok else "👤 User",
+            font=FONTS["badge"],
+            text_color=SUCCESS if admin_ok else TEXT_SECONDARY,
+            fg_color=BG_INPUT,
+            corner_radius=7,
+            padx=9,
+            pady=4,
+        ).pack(side="left", padx=(0, 12))
 
         self.theme_switch = ctk.CTkSwitch(
             ctrl,
             text="☀️ Light",
-            font=FONTS["body"],
+            font=FONTS["small"],
             text_color=TEXT_SECONDARY,
             command=self._toggle_theme,
+            width=42,
             fg_color=BORDER,
             progress_color=ACCENT,
             button_color=ACCENT,
             button_hover_color=ACCENT_HOVER,
         )
-        # Không gọi .select() → switch off = light (default)
         self.theme_switch.pack(side="left")
 
-    # ─── Scroll body ─────────────────────────────────────────────────────────
+        # Hairline divider
+        ctk.CTkFrame(self, height=1, fg_color=DIVIDER, corner_radius=0).grid(
+            row=1, column=0, sticky="ew"
+        )
 
-    def _build_scroll_body(self):
-        self.scroll_body = ctk.CTkScrollableFrame(
-            self,
+    # ─── Main Tab Views ──────────────────────────────────────────────────────
+
+    def _build_content(self):
+        self.content_container = ctk.CTkFrame(self, fg_color=BG_PRIMARY, corner_radius=0)
+        self.content_container.grid(row=2, column=0, sticky="nsew")
+        self.content_container.grid_columnconfigure(0, weight=1)
+        self.content_container.grid_rowconfigure(0, weight=1)
+
+        self._tab_frames: Dict[str, ctk.CTkFrame] = {}
+
+        self._build_apps_tab()
+        self._build_progress_tab()
+        self._build_settings_tab()
+
+        self._show_tab(TAB_APPS)
+
+    def _show_tab(self, tab_name: str):
+        self.tab_switcher.set(tab_name)
+        for name, frame in self._tab_frames.items():
+            if name == tab_name:
+                frame.grid(row=0, column=0, sticky="nsew")
+            else:
+                frame.grid_remove()
+
+    def _on_tab_change(self, tab_name: str):
+        self._show_tab(tab_name)
+
+    # ─── Tab 1: Apps ─────────────────────────────────────────────────────────
+
+    def _build_apps_tab(self):
+        tab = ctk.CTkFrame(self.content_container, fg_color=BG_PRIMARY, corner_radius=0)
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(1, weight=1)
+        self._tab_frames[TAB_APPS] = tab
+
+        # Filter + Quick Select Bar
+        toolbar = ctk.CTkFrame(tab, fg_color="transparent")
+        toolbar.grid(
+            row=0, column=0, sticky="ew",
+            padx=PADDING["xl"], pady=(PADDING["md"], PADDING["sm"]),
+        )
+        toolbar.grid_columnconfigure(0, weight=1)
+
+        pills_wrap = ctk.CTkFrame(toolbar, fg_color="transparent")
+        pills_wrap.grid(row=0, column=0, sticky="w")
+
+        filter_items = [("ALL", f"Tất cả ({len(APPS)})")]
+        for cat_key, info in CATEGORIES.items():
+            cnt = sum(1 for a in APPS if a.get("category") == cat_key)
+            if cnt > 0:
+                filter_items.append((cat_key, f"{info['label']} ({cnt})"))
+
+        for cat_key, label in filter_items:
+            btn = ctk.CTkButton(
+                pills_wrap,
+                text=label,
+                font=FONTS["small"],
+                height=28,
+                width=0,
+                corner_radius=14,
+                fg_color=ACCENT if cat_key == "ALL" else BG_PILL,
+                hover_color=ACCENT_HOVER if cat_key == "ALL" else BG_PILL_HOVER,
+                text_color="#FFFFFF" if cat_key == "ALL" else TEXT_PRIMARY,
+                command=lambda k=cat_key: self._set_category_filter(k),
+            )
+            btn.pack(side="left", padx=(0, 6))
+            self._filter_buttons[cat_key] = btn
+
+        actions = ctk.CTkFrame(toolbar, fg_color="transparent")
+        actions.grid(row=0, column=1, sticky="e")
+
+        ctk.CTkButton(
+            actions,
+            text="✅ Chọn tất cả",
+            font=FONTS["small"],
+            height=28,
+            width=108,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            corner_radius=8,
+            command=self._select_all,
+        ).pack(side="left", padx=(0, 6))
+
+        ctk.CTkButton(
+            actions,
+            text="⬜ Bỏ chọn",
+            font=FONTS["small"],
+            height=28,
+            width=92,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            corner_radius=8,
+            command=self._deselect_all,
+        ).pack(side="left")
+
+        # Scrollable 3-column card grid
+        self.apps_scroll = ctk.CTkScrollableFrame(
+            tab,
             fg_color=BG_PRIMARY,
             corner_radius=0,
-            scrollbar_fg_color=BG_SECONDARY,
+            scrollbar_fg_color=BG_PRIMARY,
             scrollbar_button_color=SCROLLBAR,
             scrollbar_button_hover_color=ACCENT,
         )
-        self.scroll_body.grid(row=1, column=0, sticky="nsew")
-        self.scroll_body.grid_columnconfigure(0, weight=1)
+        self.apps_scroll.grid(row=1, column=0, sticky="nsew", padx=(PADDING["xl"] - 6, PADDING["xl"] - 6))
+        for c in range(3):
+            self.apps_scroll.grid_columnconfigure(c, weight=1, uniform="app_card")
 
-        self._build_toolbar(self.scroll_body,    grid_row=0)
-        self._build_cards_section(self.scroll_body, grid_row=1)
-        self._build_divider(self.scroll_body,    grid_row=2,
-                            label="⚙️  Cài đặt hệ thống")
-        # Settings panel (không có 'theme' param)
-        self.settings_panel = SettingsPanel(self.scroll_body)
-        self.settings_panel.grid(row=3, column=0, sticky="ew",
-                                  padx=PADDING["xl"],
-                                  pady=(0, PADDING["md"]))
-        self._build_divider(self.scroll_body,    grid_row=4,
-                            label="📊  Tiến trình tải & cài đặt")
-        self._build_progress_section(self.scroll_body, grid_row=5)
-        # Bottom spacer
-        ctk.CTkFrame(self.scroll_body, fg_color="transparent",
-                     height=PADDING["lg"]).grid(row=6, column=0)
-
-    def _build_divider(self, parent, grid_row: int, label: str = ""):
-        div = ctk.CTkFrame(parent, fg_color="transparent")
-        div.grid(row=grid_row, column=0, sticky="ew",
-                 padx=PADDING["xl"],
-                 pady=(PADDING["md"], PADDING["xs"]))
-        div.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            div, text=label,
-            font=FONTS["subheading"], text_color=TEXT_SECONDARY,
-        ).grid(row=0, column=0, sticky="w")
-
-        ctk.CTkFrame(
-            div, height=1,
-            fg_color=DIVIDER, corner_radius=0,
-        ).grid(row=0, column=1, sticky="ew",
-               padx=(PADDING["md"], 0), pady=6)
-
-    # ─── Toolbar ──────────────────────────────────────────────────────────────
-
-    def _build_toolbar(self, parent, grid_row: int):
-        tb = ctk.CTkFrame(parent, fg_color="transparent")
-        tb.grid(row=grid_row, column=0, sticky="ew",
-                padx=PADDING["xl"],
-                pady=(PADDING["lg"], PADDING["xs"]))
-        tb.grid_columnconfigure(1, weight=1)
-
-        ctk.CTkLabel(
-            tb,
-            text="Chọn phần mềm muốn tải và cài đặt:",
-            font=FONTS["heading"], text_color=TEXT_PRIMARY,
-        ).grid(row=0, column=0, sticky="w")
-
-        bf = ctk.CTkFrame(tb, fg_color="transparent")
-        bf.grid(row=0, column=2, sticky="e")
-
-        for text, cmd, primary in [
-            ("✅ Chọn tất cả", self._select_all,   False),
-            ("⬜ Bỏ chọn",     self._deselect_all,  False),
-            ("⬇️  Tải & Cài", self._start_download, True),
-        ]:
-            btn = ctk.CTkButton(
-                bf,
-                text=text,
-                font=FONTS["button" if primary else "button_small"],
-                height=SIZES["button_height_small"],
-                width=150 if primary else 120,
-                fg_color=BTN_PRIMARY if primary else BTN_SECONDARY,
-                hover_color=BTN_PRIMARY_HOVER if primary else BTN_SECONDARY_HOVER,
-                text_color="#ffffff" if primary else TEXT_PRIMARY,
-                corner_radius=8,
-                command=cmd,
-            )
-            btn.pack(side="left", padx=(0, PADDING["sm"]))
-            if primary:
-                self.install_btn = btn
-
-    # ─── App cards ────────────────────────────────────────────────────────────
-
-    def _build_cards_section(self, parent, grid_row: int):
-        cc = ctk.CTkFrame(parent, fg_color="transparent")
-        cc.grid(row=grid_row, column=0, sticky="ew",
-                padx=PADDING["lg"], pady=(PADDING["xs"], 0))
-
-        cols = 4
-        for i, app in enumerate(APPS):
-            r, c = i // cols, i % cols
-            card = AppCard(cc, app_data=app, on_toggle=self._on_card_toggle)
-            card.grid(row=r, column=c,
-                      padx=PADDING["sm"], pady=PADDING["sm"],
-                      sticky="nsew")
-            cc.grid_columnconfigure(c, weight=1)
+        for app in APPS:
+            card = AppCard(self.apps_scroll, app_data=app, on_toggle=self._on_card_toggle)
             self._cards[app["id"]] = card
 
-    # ─── Progress section ─────────────────────────────────────────────────────
+        self._render_cards_grid()
 
-    def _build_progress_section(self, parent, grid_row: int):
-        pw = ctk.CTkFrame(parent, fg_color=BG_SECONDARY, corner_radius=12)
-        pw.grid(row=grid_row, column=0, sticky="ew",
-                padx=PADDING["xl"], pady=(0, PADDING["sm"]))
-        pw.grid_columnconfigure(0, weight=1)
+    def _set_category_filter(self, cat_key: str):
+        self._active_category = cat_key
+        for k, btn in self._filter_buttons.items():
+            active = (k == cat_key)
+            btn.configure(
+                fg_color=ACCENT if active else BG_PILL,
+                hover_color=ACCENT_HOVER if active else BG_PILL_HOVER,
+                text_color="#FFFFFF" if active else TEXT_PRIMARY,
+            )
+        self._render_cards_grid()
 
-        bar = ctk.CTkFrame(pw, fg_color="transparent")
-        bar.grid(row=0, column=0, sticky="ew",
-                 padx=PADDING["lg"], pady=(PADDING["md"], PADDING["xs"]))
-        bar.grid_columnconfigure(0, weight=1)
+    def _render_cards_grid(self):
+        for card in self._cards.values():
+            card.grid_forget()
 
-        self.open_folder_btn = ctk.CTkButton(
-            bar, text="📁 Mở thư mục tải",
-            font=FONTS["button_small"], height=26, width=140,
-            fg_color=BTN_SECONDARY, hover_color=BTN_SECONDARY_HOVER,
-            text_color=TEXT_PRIMARY, corner_radius=6,
-            command=self._open_folder,
+        visible_apps = [
+            app for app in APPS
+            if self._active_category == "ALL" or app.get("category") == self._active_category
+        ]
+        cols = 3
+        for i, app in enumerate(visible_apps):
+            r, c = i // cols, i % cols
+            self._cards[app["id"]].grid(
+                row=r, column=c,
+                padx=6, pady=6,
+                sticky="nsew",
+            )
+
+    # ─── Tab 2: Progress ─────────────────────────────────────────────────────
+
+    def _build_progress_tab(self):
+        tab = ctk.CTkFrame(self.content_container, fg_color=BG_PRIMARY, corner_radius=0)
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(1, weight=1)
+        self._tab_frames[TAB_PROGRESS] = tab
+
+        top = ctk.CTkFrame(tab, fg_color="transparent")
+        top.grid(
+            row=0, column=0, sticky="ew",
+            padx=PADDING["xl"], pady=(PADDING["md"], PADDING["sm"]),
         )
-        self.open_folder_btn.grid(row=0, column=1, sticky="e",
-                                   padx=(PADDING["sm"], 0))
+        top.grid_columnconfigure(0, weight=1)
+
+        self.progress_header_label = ctk.CTkLabel(
+            top,
+            text="Tiến trình tải & cài đặt",
+            font=FONTS["heading"],
+            text_color=TEXT_PRIMARY,
+            anchor="w",
+        )
+        self.progress_header_label.grid(row=0, column=0, sticky="w")
 
         self.cancel_btn = ctk.CTkButton(
-            bar, text="⛔ Hủy",
-            font=FONTS["button_small"], height=26, width=80,
-            fg_color=ERROR, hover_color="#c0392b",
-            text_color="#ffffff", corner_radius=6,
-            command=self._cancel_all, state="disabled",
+            top,
+            text="⛔ Hủy tất cả",
+            font=FONTS["button_small"],
+            height=30,
+            width=112,
+            fg_color=ERROR,
+            hover_color="#B91C1C",
+            text_color="#FFFFFF",
+            corner_radius=8,
+            command=self._cancel_all,
+            state="disabled",
         )
-        self.cancel_btn.grid(row=0, column=2, sticky="e",
-                              padx=(PADDING["sm"], 0))
+        self.cancel_btn.grid(row=0, column=1, sticky="e")
 
-        self.progress_container = ctk.CTkFrame(pw, fg_color="transparent")
-        self.progress_container.grid(row=1, column=0, sticky="ew",
-                                      padx=PADDING["lg"],
-                                      pady=(0, PADDING["md"]))
-        self.progress_container.grid_columnconfigure(0, weight=1)
-
-        self.progress_placeholder = ctk.CTkLabel(
-            self.progress_container,
-            text="Chọn phần mềm ở trên và nhấn 「Tải & Cài đặt」 để bắt đầu",
-            font=FONTS["body"], text_color=TEXT_MUTED,
+        self.progress_scroll = ctk.CTkScrollableFrame(
+            tab,
+            fg_color=BG_PRIMARY,
+            corner_radius=0,
+            scrollbar_fg_color=BG_PRIMARY,
+            scrollbar_button_color=SCROLLBAR,
+            scrollbar_button_hover_color=ACCENT,
         )
-        self.progress_placeholder.grid(row=0, column=0, pady=PADDING["md"])
+        self.progress_scroll.grid(
+            row=1, column=0, sticky="nsew",
+            padx=PADDING["xl"], pady=(0, PADDING["md"]),
+        )
+        self.progress_scroll.grid_columnconfigure(0, weight=1)
 
-    # ─── Footer ───────────────────────────────────────────────────────────────
-
-    def _build_footer(self):
-        footer = ctk.CTkFrame(self, fg_color=BG_SECONDARY,
-                               height=28, corner_radius=0)
-        footer.grid(row=2, column=0, sticky="ew")
-        footer.grid_propagate(False)
+        self.progress_placeholder = ctk.CTkFrame(
+            self.progress_scroll,
+            fg_color=BG_CARD,
+            border_width=1,
+            border_color=BORDER,
+            corner_radius=12,
+        )
+        self.progress_placeholder.grid(row=0, column=0, sticky="ew", pady=PADDING["md"])
 
         ctk.CTkLabel(
-            footer,
-            text="Win11 After Boot  •  Tải từ nguồn chính thức  •  Made with ❤️",
-            font=FONTS["small"], text_color=TEXT_MUTED,
-        ).pack(side="left", padx=PADDING["xl"])
+            self.progress_placeholder,
+            text="📦  Chưa có tác vụ nào đang chạy",
+            font=FONTS["subheading"],
+            text_color=TEXT_PRIMARY,
+        ).pack(pady=(PADDING["xl"], 4))
+        ctk.CTkLabel(
+            self.progress_placeholder,
+            text="Chọn phần mềm ở tab 「Ứng dụng」 rồi nhấn 「Tải & Cài đặt」 để bắt đầu.",
+            font=FONTS["body"],
+            text_color=TEXT_SECONDARY,
+        ).pack(pady=(0, PADDING["xl"]))
+
+    # ─── Tab 3: Settings ─────────────────────────────────────────────────────
+
+    def _build_settings_tab(self):
+        tab = ctk.CTkFrame(self.content_container, fg_color=BG_PRIMARY, corner_radius=0)
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(0, weight=1)
+        self._tab_frames[TAB_SETTINGS] = tab
+
+        scroll = ctk.CTkScrollableFrame(
+            tab,
+            fg_color=BG_PRIMARY,
+            corner_radius=0,
+            scrollbar_fg_color=BG_PRIMARY,
+            scrollbar_button_color=SCROLLBAR,
+            scrollbar_button_hover_color=ACCENT,
+        )
+        scroll.grid(row=0, column=0, sticky="nsew", padx=PADDING["xl"], pady=PADDING["md"])
+        scroll.grid_columnconfigure(0, weight=1)
+
+        self.settings_panel = SettingsPanel(scroll)
+        self.settings_panel.grid(row=0, column=0, sticky="ew")
+
+    # ─── Sticky Bottom Action Bar ────────────────────────────────────────────
+
+    def _build_footer(self):
+        ctk.CTkFrame(self, height=1, fg_color=DIVIDER, corner_radius=0).grid(
+            row=3, column=0, sticky="ew"
+        )
+
+        footer = ctk.CTkFrame(
+            self,
+            fg_color=BG_SECONDARY,
+            height=SIZES["footer_height"],
+            corner_radius=0,
+        )
+        footer.grid(row=4, column=0, sticky="ew")
+        footer.grid_propagate(False)
+        footer.grid_columnconfigure(0, weight=1)
+
+        # Left summary
+        left = ctk.CTkFrame(footer, fg_color="transparent")
+        left.grid(row=0, column=0, padx=PADDING["xl"], pady=12, sticky="w")
 
         self.count_label = ctk.CTkLabel(
-            footer, text="0 phần mềm được chọn",
-            font=FONTS["small"], text_color=TEXT_MUTED,
+            left,
+            text="",
+            font=FONTS["body_bold"],
+            text_color=TEXT_PRIMARY,
         )
-        self.count_label.pack(side="right", padx=PADDING["xl"])
+        self.count_label.pack(anchor="w")
+
+        ctk.CTkLabel(
+            left,
+            text="Tải trực tiếp từ nguồn chính thức  •  Cài đặt im lặng tự động",
+            font=FONTS["small"],
+            text_color=TEXT_MUTED,
+        ).pack(anchor="w")
+
+        # Right action buttons
+        right = ctk.CTkFrame(footer, fg_color="transparent")
+        right.grid(row=0, column=1, padx=PADDING["xl"], pady=12, sticky="e")
+
+        self.open_folder_btn = ctk.CTkButton(
+            right,
+            text="📁 Thư mục tải",
+            font=FONTS["button_small"],
+            height=SIZES["button_height"],
+            width=130,
+            fg_color=BTN_SECONDARY,
+            hover_color=BTN_SECONDARY_HOVER,
+            text_color=TEXT_PRIMARY,
+            corner_radius=9,
+            command=self._open_folder,
+        )
+        self.open_folder_btn.pack(side="left", padx=(0, 10))
+
+        self.install_btn = ctk.CTkButton(
+            right,
+            text="⬇️  Tải & Cài đặt",
+            font=FONTS["button"],
+            height=SIZES["button_height"],
+            width=185,
+            fg_color=BTN_PRIMARY,
+            hover_color=BTN_PRIMARY_HOVER,
+            text_color="#FFFFFF",
+            corner_radius=9,
+            command=self._start_download,
+        )
+        self.install_btn.pack(side="left")
 
     # =========================================================================
     # Events
     # =========================================================================
 
-    def _on_card_toggle(self, app_id: str, selected: bool):
+    def _refresh_selection_summary(self):
         n = sum(1 for c in self._cards.values() if c.is_selected())
-        self.count_label.configure(text=f"{n} phần mềm được chọn")
+        total = len(self._cards)
+        self.count_label.configure(text=f"Đã chọn {n} / {total} phần mềm")
+        if not self._is_running:
+            self.install_btn.configure(text=f"⬇️  Tải & Cài đặt ({n})")
+
+    def _on_card_toggle(self, app_id: str, selected: bool):
+        self._refresh_selection_summary()
 
     def _select_all(self):
-        for c in self._cards.values():
-            c.set_selected(True)
-        self._on_card_toggle("", True)
+        for app in APPS:
+            if self._active_category == "ALL" or app.get("category") == self._active_category:
+                self._cards[app["id"]].set_selected(True)
+        self._refresh_selection_summary()
 
     def _deselect_all(self):
-        for c in self._cards.values():
-            c.set_selected(False)
-        self._on_card_toggle("", False)
+        for app in APPS:
+            if self._active_category == "ALL" or app.get("category") == self._active_category:
+                self._cards[app["id"]].set_selected(False)
+        self._refresh_selection_summary()
 
     def _toggle_theme(self):
-        """Switch giữa light và dark — CTK tự cập nhật toàn bộ màu qua tuples"""
         self._dark_mode = not self._dark_mode
         if self._dark_mode:
             ctk.set_appearance_mode("dark")
@@ -336,13 +545,17 @@ class MainWindow(ctk.CTk):
             )
             return
         if self._is_running:
-            messagebox.showinfo("Đang xử lý", "Đang tải hoặc cài đặt, vui lòng chờ...")
+            self._show_tab(TAB_PROGRESS)
             return
 
         self._is_running = True
+        self._cancel_event.clear()
         self.install_btn.configure(state="disabled", text="⏳ Đang xử lý...")
         self.cancel_btn.configure(state="normal")
         self.progress_placeholder.grid_remove()
+        self.progress_header_label.configure(
+            text=f"Đang tải & cài đặt ({len(selected)} phần mềm)"
+        )
 
         for row in self._progress_rows.values():
             row.destroy()
@@ -350,26 +563,38 @@ class MainWindow(ctk.CTk):
         self._download_manager.clear()
 
         for i, app in enumerate(selected):
-            row = ProgressRow(self.progress_container, app_data=app)
-            row.grid(row=i, column=0, sticky="ew", pady=2)
+            row = ProgressRow(self.progress_scroll, app_data=app)
+            row.grid(row=i, column=0, sticky="ew", pady=(0, 8))
             self._progress_rows[app["id"]] = row
 
-        # Scroll xuống progress
-        self.after(150, lambda: self.scroll_body._parent_canvas.yview_moveto(1.0))
+        # Chuyển ngay sang tab Tiến trình để theo dõi trực quan
+        self._show_tab(TAB_PROGRESS)
 
         # Tạo download tasks
         for app in selected:
             url, filename = app["url"], app["filename"]
+            url_resolver = None
+            selected_ver = ""
+
             if app.get("has_version_select"):
-                ver = self._cards[app["id"]].get_version()
-                url = url.replace("{version}", ver)
-                filename = filename.replace("{version}", ver)
+                selected_ver = self._cards[app["id"]].get_version()
+                url = url.replace("{version}", selected_ver)
+                safe_ver = selected_ver.replace(" ", "-")
+                filename = filename.replace("{version}", safe_ver)
+
+            if callable(app.get("url_resolver")):
+                resolver_fn = app["url_resolver"]
+                url_resolver = lambda fn=resolver_fn, v=selected_ver: fn(v)
+
             task = DownloadTask(
-                app_id=app["id"], name=app["name"],
-                url=url, filename=filename,
+                app_id=app["id"],
+                name=app["name"],
+                url=url,
+                filename=filename,
                 on_progress=self._on_dl_progress,
                 on_complete=self._on_dl_complete,
                 on_error=self._on_dl_error,
+                url_resolver=url_resolver,
             )
             self._download_manager.add_task(task)
 
@@ -378,19 +603,25 @@ class MainWindow(ctk.CTk):
         ).start()
 
     def _run_all(self, selected):
-        """Tải song song → cài tuần tự (chạy WSL trước Docker)"""
+        """Tải song song → cài đặt tuần tự (tự xử lý WSL cho Docker và quyền Admin)"""
         threads = self._download_manager.start_all()
         for t in threads:
             t.join()
 
+        if self._cancel_event.is_set():
+            return
+
         for app in selected:
+            if self._cancel_event.is_set():
+                return
+
             task = self._download_manager.get_task(app["id"])
             if not (task and task.status == "completed" and task.file_path):
                 continue
 
             app_id = app["id"]
 
-            # ── WSL pre-install (Docker hoặc app nào có requires_wsl) ─────
+            # WSL pre-install nếu phần mềm yêu cầu (VD: Docker Desktop)
             if app.get("requires_wsl"):
                 self.after(0, lambda a=app_id: self._set_row_status(a, "wsl"))
                 try:
@@ -400,16 +631,21 @@ class MainWindow(ctk.CTk):
                         capture_output=True,
                     )
                 except Exception:
-                    pass  # WSL có thể đã cài → bỏ qua lỗi
+                    pass
+
+            if self._cancel_event.is_set():
+                return
 
             self.after(0, lambda a=app_id: self._set_row_status(a, "installing"))
             self._installer.run_sync(
                 app_id=app_id,
                 file_path=task.file_path,
                 install_args=app.get("install_args", []),
+                requires_admin=app.get("requires_admin", True),
             )
 
-        self.after(0, self._on_all_done)
+        if not self._cancel_event.is_set():
+            self.after(0, self._on_all_done)
 
     def _set_row_status(self, app_id: str, status: str):
         row = self._progress_rows.get(app_id)
@@ -423,22 +659,34 @@ class MainWindow(ctk.CTk):
     # ─── Callbacks (background → UI thread) ──────────────────────────────────
 
     def _on_dl_progress(self, app_id, progress, downloaded, total, speed):
-        self.after(0, lambda: self._update_row_progress(
-            app_id, progress, downloaded, total, speed))
+        self.after(
+            0,
+            lambda: self._update_row_progress(app_id, progress, downloaded, total, speed),
+        )
 
     def _update_row_progress(self, app_id, progress, downloaded, total, speed):
+        if self._cancel_event.is_set():
+            return
         row = self._progress_rows.get(app_id)
         if row:
             row.set_status_downloading()
             row.update_progress(progress, downloaded, total, speed)
 
     def _on_dl_complete(self, app_id, file_path):
-        self.after(0, lambda: self._progress_rows.get(app_id) and
-                   self._progress_rows[app_id].update_progress(1.0, 0, 0, 0))
+        def update():
+            if self._cancel_event.is_set():
+                return
+            row = self._progress_rows.get(app_id)
+            if row:
+                row.update_progress(1.0, 0, 0, 0)
+        self.after(0, update)
 
     def _on_dl_error(self, app_id, message):
-        self.after(0, lambda: self._progress_rows.get(app_id) and
-                   self._progress_rows[app_id].set_status_error(f"Tải thất bại: {message}"))
+        def update():
+            row = self._progress_rows.get(app_id)
+            if row:
+                row.set_status_error(f"Tải thất bại: {message}")
+        self.after(0, update)
 
     def _on_install_start(self, app_id):
         self.after(0, lambda: self._set_row_status(app_id, "installing"))
@@ -447,36 +695,42 @@ class MainWindow(ctk.CTk):
         def update():
             row = self._progress_rows.get(app_id)
             if row:
-                row.set_status_complete()
-                if needs_reboot:
-                    row.status_label.configure(
-                        text="✅ Hoàn thành (cần khởi động lại)")
+                row.set_status_complete(needs_reboot=needs_reboot)
         self.after(0, update)
 
     def _on_install_error(self, app_id, message):
-        self.after(0, lambda: self._progress_rows.get(app_id) and
-                   self._progress_rows[app_id].set_status_error(
-                       f"Cài đặt thất bại: {message}"))
+        def update():
+            row = self._progress_rows.get(app_id)
+            if row:
+                row.set_status_error(f"Cài đặt thất bại: {message}")
+        self.after(0, update)
 
     def _on_all_done(self):
         self._is_running = False
-        self.install_btn.configure(state="normal", text="⬇️  Tải & Cài")
+        self.install_btn.configure(state="normal")
         self.cancel_btn.configure(state="disabled")
+        self.progress_header_label.configure(text="Hoàn tất tải & cài đặt")
+        self._refresh_selection_summary()
         messagebox.showinfo(
-            "✅ Hoàn thành!",
+            "Hoàn thành!",
             "Đã tải và cài đặt xong tất cả phần mềm được chọn.\n\n"
             "Một số phần mềm có thể yêu cầu khởi động lại máy tính.",
         )
 
     def _cancel_all(self):
-        if messagebox.askyesno("Xác nhận hủy",
-                               "Bạn muốn hủy tất cả quá trình đang chạy?"):
+        if messagebox.askyesno(
+            "Xác nhận hủy",
+            "Bạn muốn hủy tất cả quá trình đang chạy?",
+        ):
+            self._cancel_event.set()
             self._download_manager.cancel_all()
             for row in self._progress_rows.values():
                 row.set_status_cancelled()
             self._is_running = False
-            self.install_btn.configure(state="normal", text="⬇️  Tải & Cài")
+            self.install_btn.configure(state="normal")
             self.cancel_btn.configure(state="disabled")
+            self.progress_header_label.configure(text="Đã hủy tiến trình")
+            self._refresh_selection_summary()
 
     def _open_folder(self):
         from ..core.downloader import get_download_dir

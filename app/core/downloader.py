@@ -69,6 +69,7 @@ class DownloadTask:
         on_progress: Optional[Callable] = None,
         on_complete: Optional[Callable] = None,
         on_error: Optional[Callable] = None,
+        url_resolver: Optional[Callable[[], str]] = None,
     ):
         self.app_id = app_id
         self.name = name
@@ -77,6 +78,7 @@ class DownloadTask:
         self.on_progress = on_progress
         self.on_complete = on_complete
         self.on_error = on_error
+        self.url_resolver = url_resolver
 
         self.downloaded_bytes = 0
         self.total_bytes = 0
@@ -95,12 +97,26 @@ class DownloadTask:
         self.status = "cancelled"
 
     def _download(self):
+        if self._cancel_event.is_set():
+            self.status = "cancelled"
+            return
+
         self.status = "downloading"
         download_dir = get_download_dir()
         filename = sanitize_filename(self.filename) if self.filename else ""
         self.file_path = download_dir / (filename if filename else f"{self.app_id}_installer.exe")
 
         try:
+            # Resolve dynamic download URL inside worker thread (không làm đơ UI)
+            if self.url_resolver:
+                resolved = self.url_resolver()
+                if resolved:
+                    self.url = resolved
+
+            if self._cancel_event.is_set():
+                self.status = "cancelled"
+                return
+
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
             }
@@ -132,28 +148,31 @@ class DownloadTask:
 
                 with open(self.file_path, "wb") as f:
                     start_time = time.time()
-                    last_update_time = start_time
+                    last_speed_time = start_time
+                    last_ui_time = 0.0
                     last_bytes = 0
 
                     for chunk in r.iter_content(chunk_size=65536):
                         if self._cancel_event.is_set():
-                            return
+                            self.status = "cancelled"
+                            break
 
                         if chunk:
                             f.write(chunk)
                             self.downloaded_bytes += len(chunk)
 
-                            # Tính tốc độ tải mỗi 0.5 giây
                             now = time.time()
-                            if now - last_update_time >= 0.5:
-                                elapsed = now - last_update_time
+                            # Tính tốc độ tải mỗi 0.5 giây
+                            if now - last_speed_time >= 0.5:
+                                elapsed = now - last_speed_time
                                 bytes_in_interval = self.downloaded_bytes - last_bytes
                                 self.speed_bps = bytes_in_interval / elapsed
-                                last_update_time = now
+                                last_speed_time = now
                                 last_bytes = self.downloaded_bytes
 
-                            # Callback progress
-                            if self.on_progress:
+                            # Throttle callback progress mỗi 0.12s để tránh nghẽn UI thread
+                            if self.on_progress and (now - last_ui_time >= 0.12):
+                                last_ui_time = now
                                 progress = (
                                     self.downloaded_bytes / self.total_bytes
                                     if self.total_bytes > 0
@@ -166,6 +185,14 @@ class DownloadTask:
                                     self.total_bytes,
                                     self.speed_bps,
                                 )
+
+            if self._cancel_event.is_set():
+                try:
+                    if self.file_path and self.file_path.exists():
+                        self.file_path.unlink()
+                except OSError:
+                    pass
+                return
 
             self.status = "completed"
             if self.on_complete:

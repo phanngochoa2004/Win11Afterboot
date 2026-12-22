@@ -9,7 +9,7 @@ A lightweight, modern post-installation setup utility for Windows 11. Quickly co
 Open **PowerShell** and run:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/ngochoaphan2004/Win11Afterboot/main/install.ps1")))
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/phanngochoa2004/Win11Afterboot/main/install.ps1")))
 ```
 
 ---
@@ -18,13 +18,13 @@ Open **PowerShell** and run:
 
 - **⚡ Silent App Installer**: Download and install essential tools unattended in the background:
   - **Office**: Microsoft 365 (Word, Excel, PowerPoint, Outlook)
-  - **Browsers**: Google Chrome
-  - **Development**: VS Code, Git, Node.js (v20, v22, v24), Python (choose versions 3.10 - 3.13), Visual Studio Community, Docker Desktop
+  - **Browsers**: Google Chrome (64-bit Enterprise MSI)
+  - **Development**: VS Code (System x64), Google Antigravity (App & IDE), Git, Node.js (v20 - v26 LTS), Python (3.10 - 3.14), Visual Studio Community, Docker Desktop
   - **Communication**: Zalo
   - **Utilities**: WinRAR
 - **🗓️ Instant Date Format Switcher**: Change Windows date formats (e.g. `dd/MM/yyyy`, `MM/dd/yyyy`, ISO `yyyy-MM-dd`) immediately without restarting your PC.
 - **⚡ Concurrent Downloads**: Multi-threaded downloader with real-time speed, progress bars, and file size tracking.
-- **🎨 Modern Dark UI**: Clean, responsive interface built with CustomTkinter.
+- **🎨 Modern Fluent UI**: Clean tabbed interface with category filters, Light/Dark mode, built with CustomTkinter.
 
 ---
 

@@ -39,9 +39,23 @@ def set_date_format(short_date: str = "dd/MM/yyyy", long_date: str = "dddd, dd M
         ) as key:
             winreg.SetValueEx(key, "sShortDate", 0, winreg.REG_SZ, short_date)
             winreg.SetValueEx(key, "sLongDate",  0, winreg.REG_SZ, long_date)
-            # iDate=1 → dd/MM/yyyy order; sDate=/ → separator
-            winreg.SetValueEx(key, "sDate",  0, winreg.REG_SZ, "/")
-            winreg.SetValueEx(key, "iDate",  0, winreg.REG_SZ, "1")
+
+            # Tự suy ra separator (sDate) và thứ tự ngày (iDate: 0=MDY, 1=DMY, 2=YMD)
+            sep = "/"
+            for candidate in ("/", "-", "."):
+                if candidate in short_date:
+                    sep = candidate
+                    break
+            lower_fmt = short_date.lower()
+            if lower_fmt.startswith("y"):
+                i_date = "2"
+            elif short_date.startswith("M"):
+                i_date = "0"
+            else:
+                i_date = "1"
+
+            winreg.SetValueEx(key, "sDate",  0, winreg.REG_SZ, sep)
+            winreg.SetValueEx(key, "iDate",  0, winreg.REG_SZ, i_date)
 
         # Thông báo Windows cập nhật ngay (broadcast WM_SETTINGCHANGE)
         _broadcast_settings_change()
