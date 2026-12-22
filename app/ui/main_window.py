@@ -40,12 +40,10 @@ class MainWindow(ctk.CTk):
         super().__init__()
         resolve_fonts()
 
-        # Light mode mặc định
+        # Chỉ sử dụng Light mode
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
 
-        self._dark_mode = False
-        self._theme_animating = False
         self._active_category = "ALL"
         self._cards: Dict[str, AppCard] = {}
         self._filter_buttons: Dict[str, ctk.CTkButton] = {}
@@ -156,7 +154,7 @@ class MainWindow(ctk.CTk):
         self.tab_switcher.set(TAB_APPS)
         self.tab_switcher.grid(row=0, column=1, pady=12)
 
-        # Right: Admin badge + Theme switch
+        # Right: Admin badge
         ctrl = ctk.CTkFrame(header, fg_color="transparent")
         ctrl.grid(row=0, column=2, padx=(PADDING["md"], PADDING["xl"]), pady=12, sticky="e")
 
@@ -168,23 +166,9 @@ class MainWindow(ctk.CTk):
             text_color=SUCCESS if admin_ok else TEXT_SECONDARY,
             fg_color=BG_INPUT,
             corner_radius=7,
-            padx=9,
-            pady=4,
-        ).pack(side="left", padx=(0, 12))
-
-        self.theme_switch = ctk.CTkSwitch(
-            ctrl,
-            text="☀️ Light",
-            font=FONTS["small"],
-            text_color=TEXT_SECONDARY,
-            command=self._toggle_theme,
-            width=42,
-            fg_color=BORDER,
-            progress_color=ACCENT,
-            button_color=ACCENT,
-            button_hover_color=ACCENT_HOVER,
-        )
-        self.theme_switch.pack(side="left")
+            padx=10,
+            pady=5,
+        ).pack(side="left")
 
         # Hairline divider
         ctk.CTkFrame(self, height=1, fg_color=DIVIDER, corner_radius=0).grid(
@@ -525,49 +509,6 @@ class MainWindow(ctk.CTk):
             if self._active_category == "ALL" or app.get("category") == self._active_category:
                 self._cards[app["id"]].set_selected(False)
         self._refresh_selection_summary()
-
-    def _toggle_theme(self):
-        """Chuyển Light/Dark mượt mà: để switch trượt xong rồi cross-fade nhẹ tránh giật khựng"""
-        if self._theme_animating:
-            return
-        self._theme_animating = True
-
-        target_dark = bool(self.theme_switch.get())
-        self._dark_mode = target_dark
-        self.theme_switch.configure(
-            text="🌙 Dark" if target_dark else "☀️ Light"
-        )
-
-        # Bước 1: Chờ 90ms cho animation trượt của CTkSwitch hoàn tất mượt mà,
-        # đồng thời fade-out nhẹ cửa sổ (1.0 -> 0.84) qua DWM để không bị nháy gắt.
-        fade_out_steps = [0.96, 0.91, 0.87, 0.84]
-        fade_in_steps  = [0.88, 0.93, 0.97, 1.00]
-
-        def set_alpha(val: float):
-            try:
-                self.attributes("-alpha", val)
-            except Exception:
-                pass
-
-        def step_fade_out(idx: int = 0):
-            if idx < len(fade_out_steps):
-                set_alpha(fade_out_steps[idx])
-                self.after(16, lambda: step_fade_out(idx + 1))
-            else:
-                # Bước 2: Đổi appearance mode trong 1 frame khi opacity đang dịu
-                ctk.set_appearance_mode("dark" if target_dark else "light")
-                self.update_idletasks()
-                self.after(16, lambda: step_fade_in(0))
-
-        def step_fade_in(idx: int = 0):
-            if idx < len(fade_in_steps):
-                set_alpha(fade_in_steps[idx])
-                self.after(18, lambda: step_fade_in(idx + 1))
-            else:
-                set_alpha(1.0)
-                self._theme_animating = False
-
-        self.after(90, lambda: step_fade_out(0))
 
     # ─── Download & Install ───────────────────────────────────────────────────
 

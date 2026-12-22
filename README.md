@@ -24,7 +24,7 @@ Open **PowerShell** and run:
   - **Utilities**: WinRAR
 - **🗓️ Instant Date Format Switcher**: Change Windows date formats (e.g. `dd/MM/yyyy`, `MM/dd/yyyy`, ISO `yyyy-MM-dd`) immediately without restarting your PC.
 - **⚡ Concurrent Downloads**: Multi-threaded downloader with real-time speed, progress bars, and file size tracking.
-- **🎨 Modern Fluent UI**: Clean tabbed interface with category filters, Light/Dark mode, built with CustomTkinter.
+- **🎨 Modern Fluent UI**: Clean tabbed interface with category filters in Light mode, built with CustomTkinter.
 
 ---
 
