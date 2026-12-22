@@ -23,7 +23,6 @@ share/python-wheels/
 .installed.cfg
 *.egg
 MANIFEST
-Win11Afterboot.spec
 
 # PyInstaller
 *.manifest
