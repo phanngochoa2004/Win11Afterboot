@@ -111,7 +111,7 @@ APPS = [
         "filename": "GoogleChromeStandaloneEnterprise64.msi",
         "install_args": ["/qn", "/norestart"],
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "vscode",
@@ -131,7 +131,7 @@ APPS = [
             "/MERGETASKS=!runcode,addcontextmenufiles,addcontextmenufolders,addtopath",
         ],
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "antigravity",
@@ -150,7 +150,7 @@ APPS = [
         "versions": ANTIGRAVITY_EDITIONS,
         "default_version": "Antigravity App",
         "requires_admin": False,  # Cài theo user (%LOCALAPPDATA%\Programs)
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "git",
@@ -165,7 +165,7 @@ APPS = [
         "filename": "Git-64-bit.exe",
         "install_args": ["/VERYSILENT", "/NORESTART"],
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "nodejs",
@@ -182,7 +182,7 @@ APPS = [
         "versions": NODE_VERSIONS,
         "default_version": "v24.24.0",
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "python",
@@ -199,7 +199,7 @@ APPS = [
         "versions": PYTHON_VERSIONS,
         "default_version": "3.13.17",
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "winrar",
@@ -214,7 +214,7 @@ APPS = [
         "filename": "winrar-x64.exe",
         "install_args": ["/S"],
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "visual_studio",
@@ -257,7 +257,7 @@ APPS = [
         "filename": "ZaloSetup.exe",
         "install_args": ["/S"],
         "requires_admin": False,
-        "checked_default": True,
+        "checked_default": False,
     },
     {
         "id": "office365",
@@ -271,7 +271,7 @@ APPS = [
         "filename": "OfficeSetup.exe",
         "install_args": ["/configure", "https://aka.ms/fhlwingetconfig"],
         "requires_admin": True,
-        "checked_default": True,
+        "checked_default": False,
     },
 ]
 
