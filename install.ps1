@@ -15,6 +15,22 @@ param(
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
+# Tự động yêu cầu quyền Administrator khi chạy PowerShell
+$currentPrincipal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+$isAdmin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+
+if (-not $isAdmin) {
+    Write-Host "[*] Dang yeu cau quyen Administrator..." -ForegroundColor Yellow
+    if ($PSCommandPath) {
+        $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "-Repo", "`"$Repo`"")
+    } else {
+        $remoteCmd = "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/$Repo/main/install.ps1')))"
+        $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $remoteCmd)
+    }
+    Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs
+    return
+}
+
 $targetDir = "$env:LOCALAPPDATA\Win11AfterBoot"
 $exePath = "$targetDir\Win11AfterBoot.exe"
 $releaseUrl = "https://github.com/$Repo/releases/latest/download/Win11AfterBoot.exe"
@@ -46,8 +62,8 @@ try {
         Write-Host "[+] Desktop shortcut created." -ForegroundColor Green
     } catch {}
 
-    Write-Host "[*] Launching Win11 After Boot..." -ForegroundColor Cyan
-    Start-Process -FilePath $exePath
+    Write-Host "[*] Launching Win11 After Boot (Administrator)..." -ForegroundColor Cyan
+    Start-Process -FilePath $exePath -Verb RunAs
 } catch {
     Write-Host "[-] Failed to download release from: $releaseUrl" -ForegroundColor Red
     Write-Host "    Make sure the repository release exists on GitHub: https://github.com/$Repo/releases" -ForegroundColor Yellow
