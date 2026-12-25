@@ -22,12 +22,12 @@ $isAdmin = $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::A
 if (-not $isAdmin) {
     Write-Host "[*] Dang yeu cau quyen Administrator..." -ForegroundColor Yellow
     if ($PSCommandPath) {
-        $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$PSCommandPath`"", "-Repo", "`"$Repo`"")
+        $argStr = "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Repo `"$Repo`""
     } else {
         $remoteCmd = "& ([scriptblock]::Create((irm 'https://raw.githubusercontent.com/$Repo/main/install.ps1')))"
-        $argList = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", $remoteCmd)
+        $argStr = "-NoProfile -ExecutionPolicy Bypass -Command `"$remoteCmd`""
     }
-    Start-Process -FilePath "powershell.exe" -ArgumentList $argList -Verb RunAs
+    Start-Process -FilePath "powershell.exe" -ArgumentList $argStr -Verb RunAs
     return
 }
 
